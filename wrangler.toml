@@ -16,6 +16,10 @@ name = "shotsync-demo"
 
 [env.demo.vars]
 DEMO_MODE = "1"
+# The demo answers on both its custom domain and shotsync-demo.defiabell.workers.dev; this makes
+# /about's canonical, the sitemap and robots name the custom domain on either. Leave it out (or
+# use your own) if you deploy a demo of your own.
+CANONICAL_ORIGIN = "https://shotsync-demo.defiabell.com"
 
 [[env.demo.r2_buckets]]
 binding = "BUCKET"

@@ -82,6 +82,65 @@ describe("public product page", () => {
     }
   });
 
+  it("gives /about a large share picture that the demo actually serves", async () => {
+    const html = await (await worker.fetch(new Request(`${origin}/about`), demoEnv)).text();
+    expect(html).toContain(`<meta property="og:image" content="${origin}/og.jpg">`);
+    expect(html).toContain('<meta property="og:image:width" content="1200">');
+    expect(html).toContain('<meta property="og:image:height" content="630">');
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image">');
+    expect(html).toContain(`<meta name="twitter:image" content="${origin}/og.jpg">`);
+    const res = await worker.fetch(new Request(`${origin}/og.jpg`), demoEnv);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+    // JPEG SOF0 marker carries the frame size: find it and read height/width.
+    const sof = bytes.findIndex((b, i) => b === 0xff && bytes[i + 1] === 0xc0);
+    expect(sof).toBeGreaterThan(0);
+    const height = (bytes[sof + 5] << 8) | bytes[sof + 6];
+    const width = (bytes[sof + 7] << 8) | bytes[sof + 8];
+    expect([width, height]).toEqual([1200, 630]);
+    const head = await worker.fetch(new Request(`${origin}/og.jpg`, { method: "HEAD" }), demoEnv);
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+    const priv = await worker.fetch(new Request("https://private.example/og.jpg"), env as Env);
+    expect(priv.status).toBe(404);
+    await priv.text();
+  });
+
+  it("points every declaration at CANONICAL_ORIGIN on whichever host is asked", async () => {
+    const canonical = "https://demo.example.com";
+    const aliased = { ...demoEnv, CANONICAL_ORIGIN: canonical };
+    for (const host of [origin, canonical]) {
+      const about = await (await worker.fetch(new Request(`${host}/about`), aliased)).text();
+      expect(about).toContain(`<link rel="canonical" href="${canonical}/about">`);
+      expect(about).toContain(`<meta property="og:url" content="${canonical}/about">`);
+      expect(about).toContain(`<meta property="og:image" content="${canonical}/og.jpg">`);
+      expect(about).toContain(`href="${canonical}/">查看只读演示`);
+      const graph = JSON.parse(about.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1])["@graph"];
+      expect(graph[0].url).toBe(`${canonical}/`);
+      expect(graph[2].url).toBe(`${canonical}/about`);
+      expect(about).not.toContain("shotsync-demo.defiabell.workers.dev");
+      const xml = await (await worker.fetch(new Request(`${host}/sitemap.xml`), aliased)).text();
+      expect([...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((match) => match[1])).toEqual([`${canonical}/about`]);
+      const robots = await (await worker.fetch(new Request(`${host}/robots.txt`), aliased)).text();
+      expect(robots).toContain(`Sitemap: ${canonical}/sitemap.xml`);
+      const llms = await (await worker.fetch(new Request(`${host}/llms.txt`), aliased)).text();
+      expect(llms).toContain(`Site: ${canonical}/`);
+      expect(llms).not.toContain("shotsync-demo.defiabell.workers.dev");
+      const gallery = await (await worker.fetch(new Request(`${host}/`), aliased)).text();
+      expect(gallery).toContain(`<link rel="canonical" href="${canonical}/">`);
+    }
+  });
+
+  it("keeps the built-in demo origin when CANONICAL_ORIGIN is unset or malformed", async () => {
+    for (const e of [env as Env, { ...(env as Env), CANONICAL_ORIGIN: "not a url" }]) {
+      const about = await worker.fetch(new Request("https://private.example/about"), e);
+      expect(about.status).toBe(200);
+      expect(await about.text()).toContain(`<link rel="canonical" href="${origin}/about">`);
+    }
+  });
+
   it("normalizes trailing slashes, supports HEAD, and rejects writes", async () => {
     const redirect = await worker.fetch(new Request(`${origin}/about/`), demoEnv);
     expect(redirect.status).toBe(308);

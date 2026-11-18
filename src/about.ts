@@ -1,12 +1,37 @@
+import { OG_IMAGE_HEIGHT, OG_IMAGE_PATH, OG_IMAGE_WIDTH } from "./og-image";
+
+/**
+ * Where the public demo lives when the deployment does not say otherwise. Every instance's /about
+ * is the same product page, so a private pool's copy (served noindex) names the demo as canonical.
+ */
 export const DEMO_ORIGIN = "https://shotsync-demo.defiabell.workers.dev";
-export const PRODUCT_URL = `${DEMO_ORIGIN}/about`;
 const REPO = "https://github.com/Defiabell/shotsync";
+
+/**
+ * Origin the product page, sitemap, robots, llms.txt and demo gallery declare as canonical.
+ * `CANONICAL_ORIGIN` (a var, set for the demo in wrangler.toml's `[env.demo.vars]`) wins when it
+ * parses as an http(s) URL, so a demo reachable on both a custom domain and workers.dev names one
+ * of them. Unset — every default deployment — it is DEMO_ORIGIN, exactly as before the var existed.
+ * A malformed value falls back instead of throwing, so a typo cannot take /about down.
+ */
+export function siteOrigin(env: { CANONICAL_ORIGIN?: string }): string {
+  if (env.CANONICAL_ORIGIN) {
+    try {
+      const url = new URL(env.CANONICAL_ORIGIN);
+      if (url.protocol === "https:" || url.protocol === "http:") return url.origin;
+    } catch {
+      // fall back to the default below
+    }
+  }
+  return DEMO_ORIGIN;
+}
+
 /**
  * Sitemap <lastmod> for the product page. Bump it whenever this file's page content changes;
  * it must equal `git log -1 --format=%cs -- src/about.ts`. (The Worker has no build step that
  * could read git, and a deploy-time clock would be a fake date.)
  */
-export const ABOUT_LASTMOD = "2026-11-01";
+export const ABOUT_LASTMOD = "2026-11-18";
 const AUTHOR = {
   "@type": "Person",
   "@id": "https://defiabell.com/#person",
@@ -22,29 +47,38 @@ const englishSummary =
 const title = "shotsync — 自部署的跨设备图片与文字暂存工具";
 const description = "把截图、照片和文字放进自己的 Cloudflare 图片池，再从手机或电脑取走。了解 shotsync 的浏览器/PWA 用法、自部署步骤、共享 token、分享链接与数据保留限制。";
 
-export const aboutHTML = /* html */ `<!doctype html>
+export function aboutHTML(origin: string): string {
+  const productUrl = `${origin}/about`;
+  const image = `${origin}${OG_IMAGE_PATH}`;
+  return /* html */ `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <meta name="description" content="${description}">
-<link rel="canonical" href="${PRODUCT_URL}">
+<link rel="canonical" href="${productUrl}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${description}">
-<meta property="og:url" content="${PRODUCT_URL}">
+<meta property="og:url" content="${productUrl}">
 <meta property="og:site_name" content="shotsync">
 <meta property="og:locale" content="zh_CN">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="${image}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="${OG_IMAGE_WIDTH}">
+<meta property="og:image:height" content="${OG_IMAGE_HEIGHT}">
+<meta property="og:image:alt" content="shotsync：截图和文字，换台设备接着用。">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="${image}">
 <script type="application/ld+json">${JSON.stringify({
   "@context": "https://schema.org",
   "@graph": [
     {
       "@type": "WebSite",
-      "@id": `${DEMO_ORIGIN}/#website`,
+      "@id": `${origin}/#website`,
       name: "shotsync",
-      url: `${DEMO_ORIGIN}/`,
+      url: `${origin}/`,
       description,
       inLanguage: ["zh-CN", "en"],
       author: { "@id": AUTHOR["@id"] },
@@ -53,10 +87,11 @@ export const aboutHTML = /* html */ `<!doctype html>
     AUTHOR,
     {
       "@type": "WebApplication",
-      "@id": `${PRODUCT_URL}#app`,
+      "@id": `${productUrl}#app`,
       name: "shotsync",
-      url: PRODUCT_URL,
+      url: productUrl,
       description: englishSummary,
+      image,
       applicationCategory: "UtilitiesApplication",
       operatingSystem: "Any",
       browserRequirements: "Requires JavaScript",
@@ -66,7 +101,7 @@ export const aboutHTML = /* html */ `<!doctype html>
       sameAs: REPO,
       installUrl: `${REPO}#deploy-your-own-5-min`,
       author: { "@id": AUTHOR["@id"] },
-      isPartOf: { "@id": `${DEMO_ORIGIN}/#website` },
+      isPartOf: { "@id": `${origin}/#website` },
     },
   ],
 }).replace(/</g, "\\u003c")}</script>
@@ -97,7 +132,7 @@ export const aboutHTML = /* html */ `<!doctype html>
 <p>开源 · 自部署 · 跨设备暂存</p>
 <h1>shotsync：截图和文字，换台设备接着用。</h1>
 <p class="intro">shotsync 是一个图片与文字暂存工具，可以直接使用在线版，也可以部署在自己的 Cloudflare 账号中。在电脑上传截图，稍后从手机保存；在手机发一段文字，回到电脑复制。两台设备无需同时在线，也无需连接同一个 Wi-Fi。</p>
-<div class="actions"><a href="https://shotsync-hosted.defiabell.workers.dev">直接使用在线版</a><a href="https://shotsync-demo.defiabell.workers.dev/">查看只读演示</a><a href="${REPO}#deploy-your-own-5-min">部署自己的 shotsync</a></div>
+<div class="actions"><a href="https://shotsync-hosted.defiabell.workers.dev">直接使用在线版</a><a href="${origin}/">查看只读演示</a><a href="${REPO}#deploy-your-own-5-min">部署自己的 shotsync</a></div>
 <p class="note">演示站只有公开样例，不提供访客上传。自己部署是默认方式，无需注册账号或配置 Supabase；公共账号服务是另一个独立入口。</p>
 
 <section aria-labelledby="modes"><h2 id="modes">自己部署，还是直接使用服务？</h2><p><strong>自己部署：</strong>内容存放在你自己的 Cloudflare，输入一个访问令牌即可使用，无需邮箱、账号数据库或 Supabase。</p><p><strong>公共托管服务：</strong>在运营方提供的地址注册登录，文件按账号隔离，适用运营方的限额和保留时间。<a href="https://shotsync-hosted.defiabell.workers.dev">打开在线版</a>，邮箱＋密码注册，无需邮件验证，请保存恢复码。当前限 100 个账号试用，新账号默认保留 7 天；<a href="${REPO}/blob/main/docs/hosted.md">查看可用状态与说明</a>。两种方式的账号、访问令牌和文件不互通。</p><p>手机使用在线版，可按<a href="https://shotsync-hosted.defiabell.workers.dev/mobile">手机快捷入口设置</a>添加到主屏幕，以后点图标就能进入相册。</p></section>
@@ -136,22 +171,24 @@ export const aboutHTML = /* html */ `<!doctype html>
 </main>
 <footer>由 <a href="https://github.com/Defiabell">Jinkun Sun</a> 开发 · <a href="${REPO}">开源代码与使用说明</a> · 内容核对：2026-09-20</footer>
 </body></html>`;
-
-export function robotsTXT(isDemo: boolean): string {
-  return `User-agent: *\nDisallow: /api/\nDisallow: /i/\nDisallow: /s/\n${isDemo ? `Sitemap: https://shotsync-demo.defiabell.workers.dev/sitemap.xml\n` : ""}`;
 }
 
-export function sitemapXML(isDemo: boolean): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${isDemo ? `<url><loc>${PRODUCT_URL}</loc><lastmod>${ABOUT_LASTMOD}</lastmod></url>` : ""}</urlset>`;
+export function robotsTXT(isDemo: boolean, origin: string): string {
+  return `User-agent: *\nDisallow: /api/\nDisallow: /i/\nDisallow: /s/\n${isDemo ? `Sitemap: ${origin}/sitemap.xml\n` : ""}`;
+}
+
+export function sitemapXML(isDemo: boolean, origin: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${isDemo ? `<url><loc>${origin}/about</loc><lastmod>${ABOUT_LASTMOD}</lastmod></url>` : ""}</urlset>`;
 }
 
 /** llms.txt (https://llmstxt.org): plain-text entry point for AI crawlers that do not run JavaScript. */
-export const llmsTXT = `# shotsync
+export function llmsTXT(origin: string): string {
+  return `# shotsync
 
 > ${englishSummary} Use the hosted beta without deploying, or self-host on Cloudflare's free tier in about five minutes. The read-only demo shows public samples only.
 
 Author: Jinkun Sun (Defiabell) · https://defiabell.com/ · https://github.com/Defiabell
-Site: ${DEMO_ORIGIN}/
+Site: ${origin}/
 Language: Chinese UI; English product summary on the /about page
 
 ## How it works
@@ -164,9 +201,10 @@ Language: Chinese UI; English product summary on the /about page
 
 ## Links
 
-- [Product overview and setup guide](${PRODUCT_URL}): what shotsync is, how to use it on phone and desktop, self-hosting steps, data and access limits, FAQ
-- [Read-only demo gallery](${DEMO_ORIGIN}/): public sample pool, uploads disabled
+- [Product overview and setup guide](${origin}/about): what shotsync is, how to use it on phone and desktop, self-hosting steps, data and access limits, FAQ
+- [Read-only demo gallery](${origin}/): public sample pool, uploads disabled
 - [Hosted beta](https://shotsync-hosted.defiabell.workers.dev): sign up with email and password, 100-account limit
 - [Source code (GitHub, MIT)](${REPO}): Cloudflare Worker + R2, deployment instructions in the README
 - [Author](https://defiabell.com/): Jinkun Sun (Defiabell), all personal projects
 `;
+}

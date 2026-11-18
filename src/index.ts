@@ -7,7 +7,10 @@ import { handleShareCreate, handleSharedItem } from "./handlers/share";
 import { galleryDemoHTML, galleryHTML } from "./gallery/page";
 import { manifestJSON } from "./gallery/manifest";
 import { swJS } from "./gallery/sw";
-import { aboutHTML, llmsTXT, robotsTXT, sitemapXML } from "./about";
+import { aboutHTML, llmsTXT, robotsTXT, siteOrigin, sitemapXML } from "./about";
+import { OG_IMAGE_BASE64, OG_IMAGE_PATH } from "./og-image";
+
+let ogImage: Uint8Array | undefined;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -21,9 +24,10 @@ export default {
     }
     if (["/about", "/robots.txt", "/sitemap.xml", "/llms.txt"].includes(pathname)) {
       if (m !== "GET" && m !== "HEAD") return err(405, "method not allowed");
-      const body = pathname === "/about" ? aboutHTML
-        : pathname === "/robots.txt" ? robotsTXT(isDemo)
-        : pathname === "/llms.txt" ? llmsTXT : sitemapXML(isDemo);
+      const origin = siteOrigin(env);
+      const body = pathname === "/about" ? aboutHTML(origin)
+        : pathname === "/robots.txt" ? robotsTXT(isDemo, origin)
+        : pathname === "/llms.txt" ? llmsTXT(origin) : sitemapXML(isDemo, origin);
       const contentType = pathname === "/about" ? "text/html"
         : pathname === "/sitemap.xml" ? "application/xml" : "text/plain";
       return new Response(m === "HEAD" ? null : body, {
@@ -35,9 +39,23 @@ export default {
       });
     }
 
+    // The /about share picture. Only the demo serves it: every instance's /about points its
+    // og:image at the canonical (demo) origin, so a private pool has no reason to answer here.
+    if (pathname === OG_IMAGE_PATH && isDemo) {
+      if (m !== "GET" && m !== "HEAD") return err(405, "method not allowed");
+      ogImage ??= Uint8Array.from(atob(OG_IMAGE_BASE64), (c) => c.charCodeAt(0));
+      return new Response(m === "HEAD" ? null : ogImage, {
+        headers: {
+          "content-type": "image/jpeg",
+          "content-length": String(ogImage.byteLength),
+          "cache-control": "public, max-age=86400",
+        },
+      });
+    }
+
     if (pathname === "/" && m === "GET") {
       // On the demo deployment, flip the frontend into read-only demo chrome.
-      const html = env.DEMO_MODE === "1" ? galleryDemoHTML : galleryHTML;
+      const html = env.DEMO_MODE === "1" ? galleryDemoHTML(siteOrigin(env)) : galleryHTML;
       return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
     }
     if (pathname === "/manifest.webmanifest" && m === "GET") {
