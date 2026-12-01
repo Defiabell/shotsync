@@ -5,7 +5,7 @@ import { OG_IMAGE_HEIGHT, OG_IMAGE_PATH, OG_IMAGE_WIDTH } from "./og-image";
  * is the same product page, so a private pool's copy (served noindex) names the demo as canonical.
  */
 export const DEMO_ORIGIN = "https://shotsync-demo.defiabell.workers.dev";
-const REPO = "https://github.com/Defiabell/shotsync";
+export const REPO = "https://github.com/Defiabell/shotsync";
 
 /**
  * Origin the product page, sitemap, robots, llms.txt and demo gallery declare as canonical.
@@ -32,7 +32,7 @@ export function siteOrigin(env: { CANONICAL_ORIGIN?: string }): string {
  * could read git, and a deploy-time clock would be a fake date.)
  */
 export const ABOUT_LASTMOD = "2026-11-18";
-const AUTHOR = {
+export const AUTHOR = {
   "@type": "Person",
   "@id": "https://defiabell.com/#person",
   name: "Jinkun Sun",

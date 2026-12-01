@@ -1,3 +1,5 @@
+import { AUTHOR, REPO } from "../about";
+import { OG_IMAGE_HEIGHT, OG_IMAGE_PATH, OG_IMAGE_WIDTH } from "../og-image";
 import { maskToken } from "./settings";
 
 // The demo variant is derived per request (see the bottom of this file) by
@@ -510,18 +512,76 @@ async function enterDemo() {
 </body>
 </html>`;
 
+// Plain-HTML explanation for crawlers that do not run the gallery script. Demo only: a private
+// pool's page stays exactly as it was. It sits below the gallery, so the app UI is not pushed down.
+const DEMO_INTRO = /* html */ `<section id="about-demo" style="max-width:760px;margin:0 auto;padding:8px 20px 28px;color:#b8bfcc;font-size:14px;line-height:1.75">
+<h2 style="font-size:18px;color:#eee">shotsync 是什么</h2>
+<p>shotsync 是一个放在 Cloudflare Worker 和 R2 存储桶上的图片与文字中转池，配一个不用安装的网页相册（PWA）。在电脑上截一张图传进去，换到手机上就能取回；手机上存的一段文字，回到电脑也能复制。两台设备不用同时在线，也不用连同一个 Wi-Fi，东西会在池子里放 30 天。</p>
+<h2 style="font-size:18px;color:#eee">这个页面是什么</h2>
+<p>你现在看到的是只读的演示池，里面是公开的样例图片，访客不能上传也不能删除。想看看界面和操作，直接点开上面的内容就行。</p>
+<h2 style="font-size:18px;color:#eee">怎么开始用</h2>
+<p>有两种方式。一是自己部署：按 <a href="${REPO}#deploy-your-own-5-min" style="color:#9dbdff">GitHub 上的步骤</a>部署到自己的 Cloudflare 账号，约 5 分钟，不需要注册账号，每台设备输入同一个访问令牌，数据只留在你自己的 R2 里。二是直接用<a href="https://shotsync-hosted.defiabell.workers.dev" style="color:#9dbdff">在线版</a>，邮箱加密码注册，目前限 100 个账号试用，新账号默认保留 7 天。部署教程、常见问题和分享链接的说明都在<a href="/about" style="color:#9dbdff">产品介绍页</a>。</p>
+<p>可以上传图片和文字，也能给单条内容生成带签名、会过期的分享链接，不会暴露池子里的其他内容。源码开源，见 <a href="${REPO}" style="color:#9dbdff">GitHub</a>。</p>
+</section>`;
+
 // Only the public demo knows its own origin, so canonical/og live here rather than in the shared template.
 export function galleryDemoHTML(origin: string): string {
+  const title = "shotsync 只读演示 — 跨设备图片与文字中转池";
+  const description =
+    "shotsync 跨设备图片与文字池的公开样例。在自己的 Cloudflare 实例中上传截图、照片和文字，从另一台设备取回。";
+  const image = `${origin}${OG_IMAGE_PATH}`;
+  const graph = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": `${origin}/#website`,
+        name: "shotsync",
+        url: `${origin}/`,
+        description,
+        inLanguage: ["zh-CN", "en"],
+        author: { "@id": AUTHOR["@id"] },
+        publisher: { "@id": AUTHOR["@id"] },
+      },
+      AUTHOR,
+      {
+        "@type": "WebApplication",
+        "@id": `${origin}/#app`,
+        name: "shotsync",
+        url: `${origin}/`,
+        description:
+          "Open-source, self-hosted image and text pool on Cloudflare Workers and R2. Upload on one device, retrieve on another.",
+        image,
+        applicationCategory: "UtilitiesApplication",
+        operatingSystem: "Any",
+        browserRequirements: "Requires JavaScript",
+        isAccessibleForFree: true,
+        offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+        license: `${REPO}/blob/main/LICENSE`,
+        sameAs: REPO,
+        author: { "@id": AUTHOR["@id"] },
+        isPartOf: { "@id": `${origin}/#website` },
+      },
+    ],
+  };
   const demoHead = [
     `<link rel="canonical" href="${origin}/">`,
     `<meta property="og:type" content="website">`,
     `<meta property="og:site_name" content="shotsync">`,
     `<meta property="og:title" content="shotsync 只读演示">`,
-    `<meta property="og:description" content="shotsync 跨设备图片与文字池的公开样例。在自己的 Cloudflare 实例中上传截图、照片和文字，从另一台设备取回。">`,
+    `<meta property="og:description" content="${description}">`,
     `<meta property="og:url" content="${origin}/">`,
-    `<meta name="twitter:card" content="summary">`,
+    `<meta property="og:image" content="${image}">`,
+    `<meta property="og:image:type" content="image/jpeg">`,
+    `<meta property="og:image:width" content="${OG_IMAGE_WIDTH}">`,
+    `<meta property="og:image:height" content="${OG_IMAGE_HEIGHT}">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
+    `<meta name="twitter:image" content="${image}">`,
+    `<script type="application/ld+json">${JSON.stringify(graph).replace(/</g, "\\u003c")}</script>`,
   ].join("\n");
   return galleryHTML
     .replace("const DEMO = false", "const DEMO = true")
-    .replace('<link rel="manifest" href="/manifest.webmanifest">', `${demoHead}\n<link rel="manifest" href="/manifest.webmanifest">`);
+    .replace("<title>shotsync</title>", `<title>${title}</title>`)
+    .replace('<link rel="manifest" href="/manifest.webmanifest">', `${demoHead}\n<link rel="manifest" href="/manifest.webmanifest">`)
+    .replace('  <div id="toast"></div>', `  ${DEMO_INTRO}\n  <div id="toast"></div>`);
 }

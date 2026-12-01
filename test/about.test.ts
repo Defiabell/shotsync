@@ -41,10 +41,19 @@ describe("public product page", () => {
     const demo = await (await worker.fetch(new Request(`${origin}/`), demoEnv)).text();
     expect(demo).toContain(`<link rel="canonical" href="${origin}/">`);
     expect(demo).toContain(`<meta property="og:url" content="${origin}/">`);
-    expect(demo).not.toContain("og:image");
+    expect(demo).toContain(`<meta property="og:image" content="${origin}/og.jpg">`);
+    expect(demo).toContain("<title>shotsync 只读演示");
+    expect(demo).toContain('id="about-demo"');
+    const ld = demo.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1];
+    expect(JSON.parse(ld)["@graph"].map((n: { "@type": string }) => n["@type"])).toEqual(["WebSite", "Person", "WebApplication"]);
+    expect(demo.match(/<h1\b/g)).toHaveLength(1);
     const priv = await (await worker.fetch(new Request("https://private.example/"), env as Env)).text();
     expect(priv).not.toContain('rel="canonical"');
     expect(priv).not.toContain("og:url");
+    expect(priv).not.toContain("og:image");
+    expect(priv).not.toContain("ld+json");
+    expect(priv).not.toContain("about-demo");
+    expect(priv).toContain("<title>shotsync</title>");
   });
 
   it("only lists the public product page in the demo sitemap", async () => {
